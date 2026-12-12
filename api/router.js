@@ -31,7 +31,7 @@ module.exports = function($window, mountRedraw) {
 			// Therefore, the following early return is not needed.
 			// if (!hasBeenResolved) return
 
-			var vnode = Vnode(component, attrs.key, attrs)
+			var vnode = Vnode(component, attrs.key != null ? attrs.key : currentPath, attrs)
 			if (currentResolver) return currentResolver.render(vnode)
 			// Wrap in a fragment to preserve existing key semantics
 			return [vnode]

@@ -5,9 +5,13 @@ var Vnode = require("../render/vnode")
 module.exports = function(render, schedule, console) {
 	var subscriptions = []
 	var pending = false
+	var scheduled = false
+	var syncVersion = 0
 	var offset = -1
 
 	function sync() {
+		pending = false
+		syncVersion++
 		for (offset = 0; offset < subscriptions.length; offset += 2) {
 			try { render(subscriptions[offset], Vnode(subscriptions[offset + 1]), redraw) }
 			catch (e) { console.error(e) }
@@ -16,16 +20,21 @@ module.exports = function(render, schedule, console) {
 	}
 
 	function redraw() {
-		if (!pending) {
-			pending = true
+		pending = true
+		if (!scheduled) {
+			scheduled = true
 			schedule(function() {
-				pending = false
-				sync()
+				scheduled = false
+				if (pending) sync()
 			})
 		}
 	}
 
 	redraw.sync = sync
+	redraw.flush = function() {
+		if (pending) sync()
+	}
+	redraw._syncVersion = function() {return syncVersion}
 
 	function mount(root, component) {
 		if (component != null && component.view == null && typeof component !== "function") {

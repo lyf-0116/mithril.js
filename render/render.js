@@ -49,6 +49,24 @@ module.exports = function() {
 			return null
 		}
 	}
+	function getSelection(dom) {
+		if (dom == null || (dom.tagName !== "INPUT" && dom.tagName !== "TEXTAREA")) return
+		if (typeof dom.selectionStart !== "number" || typeof dom.selectionEnd !== "number") return
+		return {
+			start: dom.selectionStart,
+			end: dom.selectionEnd,
+			direction: dom.selectionDirection,
+		}
+	}
+	function restoreSelection(dom, selection) {
+		if (selection == null || dom == null || typeof dom.setSelectionRange !== "function") return
+		var length = typeof dom.value === "string" ? dom.value.length : 0
+		dom.setSelectionRange(
+			Math.min(selection.start, length),
+			Math.min(selection.end, length),
+			selection.direction
+		)
+	}
 	//create
 	function createNodes(parent, vnodes, start, end, hooks, nextSibling, ns) {
 		for (var i = start; i < end; i++) {
@@ -793,13 +811,16 @@ module.exports = function() {
 	}
 	EventDict.prototype = Object.create(null)
 	EventDict.prototype.handleEvent = function (ev) {
+		var self = this
+		var eventRedraw = self._
+		if ((ev.type === "submit" || ev.type === "click") && eventRedraw != null && typeof eventRedraw.flush === "function") eventRedraw.flush()
+		var syncVersion = eventRedraw != null && typeof eventRedraw._syncVersion === "function" ? eventRedraw._syncVersion() : null
 		var handler = this["on" + ev.type]
 		var result
 		if (typeof handler === "function") result = handler.call(ev.currentTarget, ev)
 		else if (typeof handler.handleEvent === "function") handler.handleEvent(ev)
-		var self = this
 		if (self._ != null) {
-			if (ev.redraw !== false) (0, self._)()
+			if (ev.redraw !== false && (syncVersion == null || syncVersion === self._._syncVersion())) (0, self._)()
 			if (result != null && typeof result.then === "function") {
 				Promise.resolve(result).then(function () {
 					if (self._ != null && ev.redraw !== false) (0, self._)()
@@ -878,6 +899,7 @@ module.exports = function() {
 		var prevDOM = currentDOM
 		var hooks = []
 		var active = activeElement(dom)
+		var selection = getSelection(active)
 		var namespace = dom.namespaceURI
 
 		currentDOM = dom
@@ -891,6 +913,7 @@ module.exports = function() {
 			dom.vnodes = vnodes
 			// `document.activeElement` can return null: https://html.spec.whatwg.org/multipage/interaction.html#dom-document-activeelement
 			if (active != null && activeElement(dom) !== active && typeof active.focus === "function") active.focus()
+			if (active != null && activeElement(dom) === active) restoreSelection(active, selection)
 			for (var i = 0; i < hooks.length; i++) hooks[i]()
 		} finally {
 			currentRedraw = prevRedraw
